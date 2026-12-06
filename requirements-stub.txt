@@ -1,0 +1,8 @@
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+numpy==2.5.5
+imageio==2.38.2
+imageio-ffmpeg==0.8.2
+pytest==9.2.0
+httpx==0.29.0
