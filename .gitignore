@@ -1,0 +1,11 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+dd/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+io/cache/
+ios/WanClient.xcodeproj/
