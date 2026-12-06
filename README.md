@@ -44,7 +44,28 @@ xcodebuild -project WanClient.xcodeproj -scheme WanClient \
 ```
 
 In the simulator, open the **Server** tab and set `http://localhost:8177/`. A trailing slash
-matters: paths are resolved relative to it.
+matters: paths are resolved relative to it. The app rewrites `localhost` to `127.0.0.1` before
+connecting — uvicorn binds IPv4 only, and darwin resolves `localhost` to `::1` first, which dies
+with `Connection refused`.
+
+`params` in the `POST /jobs` body must be a plain multipart field, not a file part. With a
+`filename=` on it, FastAPI binds it as an upload and answers 422.
+
+## Verification on this Mac
+
+This Xcode install has no `Simulator.app`, so there is no window to tap in. The device still
+boots and renders, so verification runs through `xcodebuild test` plus
+`xcrun simctl io <udid> screenshot`.
+
+```bash
+cd ios && xcodebuild test -project WanClient.xcodeproj -scheme WanClient \
+  -destination 'id=<simulator-udid>' -derivedDataPath ./dd
+```
+
+`HTTPBackendIntegrationTests` skips when nothing is on port 8177; with the stub running it drives
+the real `AppModel -> HTTPBackend -> poll -> download` path and checks the mp4 magic bytes.
+Note that a *failing or skipped* Swift test can hang xcodebuild in CoreSymbolication while it
+builds the failure's call stack — passing runs finish in about two minutes.
 
 ## Tests
 

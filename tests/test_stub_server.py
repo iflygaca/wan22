@@ -35,6 +35,19 @@ def test_submit_returns_202_and_job_id(client):
     assert len(res.json()["job_id"]) == 12
 
 
+def test_params_must_be_a_plain_field_not_a_file_part(client):
+    # The iOS client hand-rolls its multipart body. Adding a filename to the
+    # params part makes FastAPI bind it as an upload and reject the whole call.
+    res = client.post(
+        "/jobs",
+        files={
+            "params": ("params.json", b'{"frames": 9}', "application/json"),
+            "image": ("in.jpg", b"fake-jpeg-bytes", "image/jpeg"),
+        },
+    )
+    assert res.status_code == 422
+
+
 def test_missing_image_is_rejected(client):
     res = client.post("/jobs", data={"params": "{}"})
     assert res.status_code == 400

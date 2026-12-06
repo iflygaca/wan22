@@ -105,9 +105,10 @@ struct HTTPBackend: WanBackend {
         func append(_ string: String) {
             body.append(Data(string.utf8))
         }
+        // No filename here on purpose: a part with a filename is parsed as an
+        // upload, and the backend declares params as a string field.
         append("--\(boundary)\r\n")
-        append("Content-Disposition: form-data; name=\"params\"; filename=\"params.json\"\r\n")
-        append("Content-Type: application/json\r\n\r\n")
+        append("Content-Disposition: form-data; name=\"params\"\r\n\r\n")
         body.append(paramsJSON)
         append("\r\n")
         append("--\(boundary)\r\n")

@@ -46,4 +46,19 @@ final class ModelTests: XCTestCase {
         XCTAssertFalse(queued.isTerminal)
         XCTAssertEqual(queued.position, nil)
     }
+
+    @MainActor
+    func testLocalhostIsPinnedToIPv4AndOtherHostsAreUntouched() throws {
+        let model = AppModel(defaults: UserDefaults(suiteName: "WanModelTests.\(#function)")!)
+        model.serverBase = "http://localhost:8177/"
+        XCTAssertEqual(model.baseURL?.host, "127.0.0.1")
+        XCTAssertEqual(model.baseURL?.port, 8177)
+
+        model.serverBase = "https://wan.example.dev"
+        XCTAssertEqual(model.baseURL?.host, "wan.example.dev")
+        XCTAssertEqual(model.baseURL?.absoluteString, "https://wan.example.dev/")
+
+        model.serverBase = "192.168.1.9:8177"
+        XCTAssertNil(model.baseURL, "a schemeless address is not a server")
+    }
 }

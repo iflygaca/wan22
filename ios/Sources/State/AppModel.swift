@@ -27,7 +27,10 @@ final class AppModel: ObservableObject {
     var baseURL: URL? {
         let raw = serverBase.trimmingCharacters(in: .whitespacesAndNewlines)
         guard raw.hasPrefix("http://") || raw.hasPrefix("https://") else { return nil }
-        return raw.hasSuffix("/") ? URL(string: raw) : URL(string: raw + "/")
+        // Dev servers bind IPv4, but darwin resolves `localhost` to ::1 first and
+        // the request dies with "Connection refused". Pinning the address avoids it.
+        let hostless = raw.replacingOccurrences(of: "://localhost", with: "://127.0.0.1")
+        return hostless.hasSuffix("/") ? URL(string: hostless) : URL(string: hostless + "/")
     }
 
     var isConfigured: Bool { baseURL != nil }
