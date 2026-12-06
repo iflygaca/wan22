@@ -250,6 +250,86 @@ upgrades torch to a build without matching bnb wheels.
    actually cares about only publish 14B adapters, this project's premise fails and the
    answer is a 24GB+ card, not more cleverness here.
 
+## iOS client (scope addition, 2026-12-06)
+
+### What was ruled out
+
+Running Wan on the handset is impossible, not merely slow: the pipeline needs a 5B transformer
+plus UMT5-XXL (~5.3B params, 11.36GB bf16 on disk) plus a 2.82GB VAE, with ~8190-token attention.
+Every local-Wan result found is Mac/MLX and describes a **64GB Mac** for the 14B. No CoreML or
+MLX port of Wan exists. So iOS is a **client**, inference stays remote.
+
+### Toolchain, verified on this machine
+
+| item | value |
+|---|---|
+| macOS | 27.3 |
+| Xcode | 27.2 (27B52) |
+| iphoneos SDK | 27.2 |
+| simulator runtimes | iOS 27.2 (incl. an iPhone 19,4 variant) |
+| free disk | 74GB |
+| iPhone on USB | **none connected** — simulator-only until one is plugged in |
+
+### Contract-first, host-later
+
+The user chose to build against a stub and pick real hosting later. Two consequences are
+requirements, not preferences:
+
+1. **The base URL and token are runtime settings**, not compile-time constants. Otherwise the
+   stub→production switch forces a rebuild and a reinstall on the device.
+2. **The contract is polling-shaped, not stream-shaped.** A background `URLSession` download
+   task survives app suspension; a long-lived SSE stream does not reliably. So:
+
+```
+POST /jobs              multipart image + params  -> { "job_id": "..." }
+GET  /jobs/{id}                                  -> { stage, position?, eta?, progress?, video_url?, error? }
+GET  /jobs/{id}/video                            -> mp4
+```
+
+The Swift side is one protocol so the transport question is isolated:
+
+```swift
+protocol WanBackend {
+    func upload(image: Data, params: GenParams) async throws -> JobID
+    func observe(_ id: JobID) -> AsyncThrowingStream<JobStatus, Error>
+    func download(_ id: JobID) async throws -> URL
+}
+```
+
+`GradioBackend` implements this over `/gradio_api/upload` → `POST /call/<api>` → `GET /call/<api>/<event_id>`,
+mapping Gradio's `status` payload (`stage: pending|generating|complete|error`, `position`, `eta`,
+`progress_data`) onto `JobStatus`. `stub` is a local FastAPI server on this Mac serving canned mp4s
+with simulated progress, so the app exercises real HTTP rather than fakes inside the UI.
+
+**Unverified and load-bearing:** whether a Gradio `event_id` result is still retrievable after the
+client disconnects, and for how long. Decides whether `GradioBackend` can be polling-based or needs
+a thin async wrapper of our own. Must be tested against a live server, not assumed.
+
+### Screens
+
+- **Compose** — `PhotosPicker`, prompt, negative prompt, LoRA repo id + file dropdown, steps,
+  guidance, LoRA strength, frames/duration, seed.
+- **Job** — stage, queue position, eta, cancel, readable errors.
+- **Result** — `AVPlayer`, save to Photos, local history list.
+- **Settings** — base URL, token.
+
+No accounts, no push notifications, no on-device editing.
+
+### Files
+
+`ios/` Xcode project (SwiftUI), `stub_server.py`, `CONTRACT.md`. **`generate.py` and the Python
+modules above are unchanged** — the earlier module split is what allows a third surface at all.
+
+### Open items
+
+1. iPhone model / iOS version unknown → deployment target is assumed **iOS 18.0** pending
+   confirmation; one line to change.
+2. Free personal-team signing reportedly expires roughly weekly, needing reinstall, versus a
+   $99/yr account. Confirm the current rule before relying on a device build.
+3. Building an Xcode project without the GUI requires a hand-written `project.pbxproj`; use
+   `PBXFileSystemSynchronizedRootGroup` (Xcode 16+) so the file stays small and the sources
+   folder syncs automatically. Validate with `xcodebuild -list` before writing any UI code.
+
 ## Success criteria
 
 1. On a T4, one run produces a playable 480×832 mp4 from an uploaded image and a prompt.
@@ -257,3 +337,7 @@ upgrades torch to a build without matching bnb wheels.
 3. All local tests pass on the Mac without CUDA.
 4. A P100 session fails with a message that says what to click, not a stack trace.
 5. No dead adapter after a deliberately broken LoRA.
+6. `xcodebuild` builds the iOS app for the simulator on this Mac, and the app completes a full
+   compose → job → result loop against `stub_server.py` over real HTTP.
+7. Pointing the app at a different base URL in Settings, with no rebuild, changes where it
+   sends requests.
