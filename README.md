@@ -1,7 +1,7 @@
-# Wan 2.2 client + stub backend
+# Wan 2.2 client + backend
 
-An iOS app for Wan 2.2 image-to-video, plus the stub backend it talks to while the
-real GPU host is undecided.
+An iOS app for Wan 2.2 image-to-video, the real backend (Wan 2.2 TI2V-5B + a custom LoRA on a
+free-tier T4), and a stub backend for working on the app without a GPU.
 
 Design: [docs/superpowers/specs/2026-12-06-wan22-5b-lora-space-design.md](docs/superpowers/specs/2026-12-06-wan22-5b-lora-space-design.md)
 
@@ -12,7 +12,40 @@ Design: [docs/superpowers/specs/2026-12-06-wan22-5b-lora-space-design.md](docs/s
 | `ios/` | SwiftUI app. `project.yml` is the source of truth; `WanClient.xcodeproj` is generated. |
 | `stub_server.py` | FastAPI server implementing the job API with procedurally rendered clips. |
 | `tests/` | pytest suite for the stub. |
-| `backend/` | not built yet — the Gradio + diffusers app that needs a CUDA card. |
+| `backend/` | Gradio UI + the same job API over diffusers. Needs a CUDA card (sm75+) to run for real; `WAN_STUB=1` runs everything but the model. |
+| `CONTRACT.md` | The job API both servers implement and the app consumes. |
+
+## Backend
+
+```bash
+cd backend
+pip install -r requirements.txt          # on the GPU host; see setup.md for Kaggle/Colab cells
+python app.py                            # Gradio UI + gradio.live link
+uvicorn server:app --host 0.0.0.0 --port 8177   # job API for the iOS app, UI at /ui
+```
+
+| module | job |
+|---|---|
+| `runtime.py` | probe CUDA, refuse cards below sm75 (P100) with what to click, pick fp16/bf16 |
+| `pipeline.py` | `WanImageToVideoPipeline`, int4 transformer + int8 T5, VAE tiling, model offload; or the stub |
+| `loras.py` | list a repo's `.safetensors`, filter 14B-looking names, download, accept uploads |
+| `generate.py` | snap geometry, attach LoRA, denoise, one OOM retry at a smaller rung, mp4, always detach |
+| `app.py` / `server.py` | the two front ends; nothing else imports them |
+
+Without a GPU, from the repo root:
+
+```bash
+.venv/bin/pip install -r backend/requirements-dev.txt
+NO_PROXY= .venv/bin/python -m pytest backend/tests -q
+cd backend && WAN_STUB=1 ../.venv/bin/python -m uvicorn server:app --port 8177
+```
+
+Stub mode imports neither torch nor diffusers. **The real model path has not been run on a GPU
+yet** — `backend/setup.md` ends with the checklist to fill in after the first T4 session.
+
+One deliberate difference from the design spec: the spec's example snaps 500×700 to 480×704,
+which is floor for one side and round for the other. The backend floors both (→ 480×672), the
+same rule the stub and the iOS `Geometry` type already use.
 
 ## Stub backend
 
