@@ -9,3 +9,4 @@ __pycache__/
 .pytest_cache/
 io/cache/
 ios/WanClient.xcodeproj/
+ios/SupportingFiles/
